@@ -6,6 +6,9 @@ license.workspace = true
 
 [dependencies]
 sba-shared = { path = "../shared" }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
 bevy = { version = "0.20.1", default-features = false, features = [
     "3d_api",
     "3d_bevy_render",
@@ -23,5 +26,26 @@ bevy = { version = "0.20.1", default-features = false, features = [
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["webgl2"] }
 wasm-bindgen = "0.2"
-web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Navigator", "Storage"] }
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Document",
+    "HtmlCanvasElement",
+    "Navigator",
+    "Storage",
+    "Location",
+    "WebSocket",
+    "BinaryType",
+    "MessageEvent",
+    "CloseEvent",
+    "ErrorEvent",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BiquadFilterNode",
+    "BiquadFilterType",
+    "GainNode",
+    "OscillatorNode",
+    "OscillatorType",
+] }
 console_error_panic_hook = "0.1"

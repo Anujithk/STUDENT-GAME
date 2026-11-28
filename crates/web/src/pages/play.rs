@@ -114,11 +114,11 @@ pub fn PlayPage(current_student: RwSignal<Option<StudentProfile>>) -> impl IntoV
                     <div class="gaming-card grid gap-4 rounded-xl p-4 text-xs text-slate-300 sm:grid-cols-2">
                         <div>
                             <div class="mb-1.5 font-extrabold uppercase tracking-wider text-[#00D4FF]">"Desktop Controls"</div>
-                            <p>"Click inside the 3D viewport to lock mouse cursor. WASD to move, Shift to Sprint, Space to Jump, Right Mouse to Aim/Zoom, Left Mouse to Fire preview, Esc to release cursor / pause."</p>
+                            <p>"Click inside the 3D viewport to lock mouse cursor. WASD to move, Shift to Sprint, Space to Jump, Left Mouse to Shoot, Right Mouse to Aim/Zoom, R to Reload, 1–4 to Switch Weapons, Esc to pause."</p>
                         </div>
                         <div>
                             <div class="mb-1.5 font-extrabold uppercase tracking-wider text-[#00FF9D]">"Mobile & Touch Controls"</div>
-                            <p>"Use the on-screen left virtual joystick to move, drag the right side of the screen to orbit camera, and tap Jump, Sprint, or Aim HUD buttons. Landscape orientation recommended."</p>
+                            <p>"Use the on-screen left virtual joystick to move, drag the right side of the screen to orbit camera, and tap Jump, Sprint, Aim, Reload, or Fire HUD buttons. Landscape orientation recommended."</p>
                         </div>
                     </div>
                 </Show>

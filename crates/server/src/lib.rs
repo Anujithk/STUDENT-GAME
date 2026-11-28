@@ -64,7 +64,7 @@ pub fn build_router(state: AppState) -> Router {
     let static_dir = PathBuf::from(&state.config.static_dir);
     let index_file = static_dir.join("index.html");
 
-    let spa_service = ServeDir::new(&static_dir).not_found_service(ServeFile::new(index_file));
+    let spa_service = ServeDir::new(&static_dir).fallback(ServeFile::new(index_file));
 
     let cors = CorsLayer::new()
         .allow_origin([

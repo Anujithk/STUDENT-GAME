@@ -1,9 +1,14 @@
-use bevy::{picking::events::PointerPress, prelude::*};
-use sba_shared::GraphicsQuality;
+use bevy::{
+    picking::events::{PointerPress, PointerRelease},
+    prelude::*,
+};
+use sba_shared::{GraphicsQuality, WeaponId};
 
 use crate::{
     arena::GraphicsSettings,
+    camera::CameraRecoil,
     character::{CursorLockState, Player, VirtualInput},
+    combat::HitIndicatorState,
 };
 
 #[derive(Component)]
@@ -11,6 +16,29 @@ struct StatusHudText;
 
 #[derive(Component)]
 struct WeaponHudText;
+
+#[derive(Component)]
+struct HealthHudText;
+
+#[derive(Component)]
+struct HealthBarFill;
+
+#[derive(Component)]
+struct DamageVignette;
+
+#[derive(Component)]
+struct HitmarkerBox;
+
+#[derive(Component)]
+struct CombatBannerBox;
+
+#[derive(Component)]
+struct CombatBannerText;
+
+#[derive(Component)]
+struct CrosshairTick {
+    dir: Vec2,
+}
 
 #[derive(Component)]
 struct PauseOverlay;
@@ -27,6 +55,7 @@ enum HudAction {
     ToggleSprint,
     ToggleAim,
     Fire,
+    Reload,
     SwitchWeapon(usize),
 }
 
@@ -43,13 +72,6 @@ struct TouchDragState {
     move_touch_id: Option<u64>,
     move_origin: Vec2,
 }
-
-const WEAPONS: [&str; 4] = [
-    "[1] Assault Rifle  30/120",
-    "[2] Shotgun         8/32",
-    "[3] Submachine Gun 35/140",
-    "[4] Sniper Rifle    5/20",
-];
 
 pub struct HudPlugin;
 
@@ -69,32 +91,112 @@ impl Plugin for HudPlugin {
     }
 }
 
-fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: ResMut<CursorLockState>) {
+fn setup_hud(
+    mut commands: Commands,
+    window_q: Query<&Window>,
+    mut lock_state: ResMut<CursorLockState>,
+) {
     let is_touch_viewport = window_q
         .single()
         .map(|w| w.width() < 900.0)
         .unwrap_or(false);
     lock_state.show_mobile_hud = is_touch_viewport;
 
-    // Crosshair
+    // Damage flash screen border vignette
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            top: Val::Px(0.0),
+            bottom: Val::Px(0.0),
+            border: UiRect::all(Val::Px(14.0)),
+            display: Display::None,
+            ..default()
+        },
+        BorderColor::all(Color::srgba(1.0, 0.14, 0.12, 0.72)),
+        BackgroundColor(Color::srgba(0.65, 0.0, 0.0, 0.16)),
+        DamageVignette,
+    ));
+
+    // Dynamic 4-prong crosshair ticks
+    let tick_color = BackgroundColor(Color::srgba(0.0, 0.94, 1.0, 0.92));
+    for (dir, w, h) in [
+        (Vec2::new(0.0, -1.0), 2.0, 10.0),
+        (Vec2::new(0.0, 1.0), 2.0, 10.0),
+        (Vec2::new(-1.0, 0.0), 10.0, 2.0),
+        (Vec2::new(1.0, 0.0), 10.0, 2.0),
+    ] {
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                top: Val::Percent(50.0),
+                width: Val::Px(w),
+                height: Val::Px(h),
+                margin: UiRect {
+                    left: Val::Px(-w * 0.5 + dir.x * 12.0),
+                    top: Val::Px(-h * 0.5 + dir.y * 12.0),
+                    ..default()
+                },
+                ..default()
+            },
+            tick_color,
+            CrosshairTick { dir },
+        ));
+    }
+
+    // Center Hitmarker box (flashes white or crimson-gold on hit/headshot)
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
             left: Val::Percent(50.0),
             top: Val::Percent(50.0),
-            width: Val::Px(10.0),
-            height: Val::Px(10.0),
+            width: Val::Px(24.0),
+            height: Val::Px(24.0),
             margin: UiRect {
-                left: Val::Px(-5.0),
-                top: Val::Px(-5.0),
+                left: Val::Px(-12.0),
+                top: Val::Px(-12.0),
                 ..default()
             },
-            border: UiRect::all(Val::Px(2.0)),
+            border: UiRect::all(Val::Px(2.5)),
+            display: Display::None,
             ..default()
         },
-        BorderColor::all(Color::srgba(0.0, 0.92, 1.0, 0.9)),
-        BackgroundColor(Color::srgba(0.0, 1.0, 0.62, 0.25)),
+        BorderColor::all(Color::WHITE),
+        BackgroundColor(Color::NONE),
+        HitmarkerBox,
     ));
+
+    // Center-top Combat / Elimination / Pickup Banner
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                top: Val::Px(64.0),
+                width: Val::Px(420.0),
+                margin: UiRect::left(Val::Px(-210.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.07, 0.12, 0.85)),
+            CombatBannerBox,
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(14.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(0.0, 1.0, 0.62)),
+                CombatBannerText,
+            ));
+        });
 
     // Top-left status bar
     commands
@@ -114,7 +216,7 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
             p.spawn((
                 Text::new("CAMPUS SECTOR 01"),
                 TextFont {
-                    font_size: FontSize::Px(13.0),
+                    font_size: FontSize::Px(12.0),
                     ..default()
                 },
                 TextColor(Color::srgb(0.0, 0.83, 1.0)),
@@ -146,7 +248,54 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
             );
         });
 
-    // Bottom-right Weapon HUD
+    // Bottom-left 100 HP Health & Score HUD
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(14.0),
+                bottom: Val::Px(14.0),
+                width: Val::Px(230.0),
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.04, 0.06, 0.10, 0.84)),
+        ))
+        .with_children(|panel| {
+            panel.spawn((
+                Text::new("HP 100/100 | K 0 | PTS 0"),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+                HealthHudText,
+            ));
+            panel
+                .spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(8.0),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                ))
+                .with_children(|track| {
+                    track.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb(0.0, 1.0, 0.62)),
+                        HealthBarFill,
+                    ));
+                });
+        });
+
+    // Bottom-right Weapon & Ammo HUD
     commands
         .spawn((
             Node {
@@ -162,7 +311,7 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
         ))
         .with_children(|panel| {
             panel.spawn((
-                Text::new(WEAPONS[0]),
+                Text::new("AR-24 • Assault Rifle\nAMMO 30 / 120"),
                 TextFont {
                     font_size: FontSize::Px(14.0),
                     ..default()
@@ -176,10 +325,10 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
                     ..default()
                 })
                 .with_children(|row| {
-                    for idx in 0..4 {
+                    for (idx, w) in WeaponId::ALL.iter().enumerate() {
                         spawn_hud_btn(
                             row,
-                            &format!("{}", idx + 1),
+                            &format!("[{}] {}", idx + 1, w.spec().short_code),
                             Color::srgba(0.10, 0.14, 0.22, 0.9),
                             HudAction::SwitchWeapon(idx),
                         );
@@ -209,12 +358,12 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
             MobileHudRoot,
         ))
         .with_children(|layer| {
-            // Left virtual joystick pad
             layer
                 .spawn((
                     Node {
                         width: Val::Px(130.0),
                         height: Val::Px(130.0),
+                        margin: UiRect::bottom(Val::Px(56.0)),
                         justify_content: JustifyContent::Center,
                         align_items: AlignItems::Center,
                         border: UiRect::all(Val::Px(2.0)),
@@ -235,7 +384,6 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
                     ));
                 });
 
-            // Right camera look zone + action buttons
             layer
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
@@ -248,7 +396,7 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
                         .spawn((
                             Node {
                                 width: Val::Px(170.0),
-                                height: Val::Px(120.0),
+                                height: Val::Px(110.0),
                                 justify_content: JustifyContent::Center,
                                 align_items: AlignItems::Center,
                                 border: UiRect::all(Val::Px(1.5)),
@@ -271,8 +419,8 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
 
                     right
                         .spawn(Node {
-                            column_gap: Val::Px(8.0),
-                            margin: UiRect::bottom(Val::Px(64.0)),
+                            column_gap: Val::Px(6.0),
+                            margin: UiRect::bottom(Val::Px(74.0)),
                             ..default()
                         })
                         .with_children(|btns| {
@@ -296,8 +444,14 @@ fn setup_hud(mut commands: Commands, window_q: Query<&Window>, mut lock_state: R
                             );
                             spawn_hud_btn(
                                 btns,
+                                "RELOAD",
+                                Color::srgba(0.25, 0.28, 0.45, 0.90),
+                                HudAction::Reload,
+                            );
+                            spawn_hud_btn(
+                                btns,
                                 "FIRE",
-                                Color::srgba(0.75, 0.22, 0.12, 0.90),
+                                Color::srgba(0.75, 0.22, 0.12, 0.92),
                                 HudAction::Fire,
                             );
                         });
@@ -392,6 +546,7 @@ fn spawn_hud_btn(parent: &mut ChildSpawnerCommands, label: &str, bg: Color, acti
             action,
         ))
         .observe(on_hud_button_press)
+        .observe(on_hud_button_release)
         .with_children(|b| {
             b.spawn((
                 Text::new(label),
@@ -437,12 +592,26 @@ fn on_hud_button_press(
         }
         HudAction::Fire => {
             v_input.fire_pressed = true;
+            v_input.fire_held = true;
+        }
+        HudAction::Reload => {
+            v_input.reload_pressed = true;
         }
         HudAction::SwitchWeapon(idx) => {
             if let Ok(mut player) = player_q.single_mut() {
-                player.active_weapon = idx;
+                player.loadout.switch_to(idx);
             }
         }
+    }
+}
+
+fn on_hud_button_release(
+    trigger: On<PointerRelease>,
+    actions: Query<&HudAction>,
+    mut v_input: ResMut<VirtualInput>,
+) {
+    if let Ok(HudAction::Fire) = actions.get(trigger.entity) {
+        v_input.fire_held = false;
     }
 }
 
@@ -558,31 +727,129 @@ fn update_hud_text(
     player_q: Query<(&Player, &Transform)>,
     settings: Res<GraphicsSettings>,
     lock_state: Res<CursorLockState>,
-    mut status_q: Query<&mut Text, (With<StatusHudText>, Without<WeaponHudText>)>,
-    mut weapon_q: Query<&mut Text, (With<WeaponHudText>, Without<StatusHudText>)>,
+    recoil: Res<CameraRecoil>,
+    hit_state: Res<HitIndicatorState>,
+    mut text_q: Query<
+        (&mut Text, &mut TextColor, Option<&StatusHudText>, Option<&WeaponHudText>, Option<&HealthHudText>, Option<&CombatBannerText>),
+    >,
+    mut hp_fill_q: Query<(&mut Node, &mut BackgroundColor), (With<HealthBarFill>, Without<DamageVignette>, Without<HitmarkerBox>, Without<CrosshairTick>)>,
+    mut vignette_q: Query<&mut Node, (With<DamageVignette>, Without<HealthBarFill>, Without<HitmarkerBox>, Without<CrosshairTick>)>,
+    mut hitmarker_q: Query<(&mut Node, &mut BorderColor), (With<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>, Without<CrosshairTick>)>,
+    mut tick_q: Query<(&CrosshairTick, &mut Node), (Without<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>, Without<CombatBannerBox>)>,
+    mut banner_parent_q: Query<&mut Node, (With<CombatBannerBox>, Without<CrosshairTick>, Without<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>)>,
 ) {
     let Ok((player, tf)) = player_q.single() else {
         return;
     };
 
-    if let Ok(mut status) = status_q.single_mut() {
-        let lock_hint = if lock_state.locked {
-            "Cursor Locked (Esc to Pause)"
-        } else {
-            "Click Arena to Look • WASD Move"
-        };
-        status.0 = format!(
-            "CAMPUS SECTOR 01 | {:?} | {:?} | ({:.1}, {:.1}, {:.1})\n{}",
-            player.motion_state,
-            settings.quality,
-            tf.translation.x,
-            tf.translation.y,
-            tf.translation.z,
-            lock_hint
-        );
+    let active_slot = player.loadout.active();
+    let spec = active_slot.spec();
+    let spread_px = (if player.aiming {
+        8.0
+    } else {
+        14.0
+    }) + recoil.pitch_offset * 120.0
+        + if !player.grounded { 8.0 } else { 0.0 };
+
+    for (tick, mut node) in &mut tick_q {
+        let half_w = if tick.dir.x.abs() > 0.5 { 5.0 } else { 1.0 };
+        let half_h = if tick.dir.y.abs() > 0.5 { 5.0 } else { 1.0 };
+        node.margin.left = Val::Px(-half_w + tick.dir.x * spread_px);
+        node.margin.top = Val::Px(-half_h + tick.dir.y * spread_px);
     }
 
-    if let Ok(mut weapon) = weapon_q.single_mut() {
-        weapon.0 = WEAPONS[player.active_weapon.min(WEAPONS.len() - 1)].to_string();
+    if let Ok((mut node, mut border)) = hitmarker_q.single_mut() {
+        if hit_state.hitmarker_timer > 0.0 {
+            node.display = Display::Flex;
+            let color = if hit_state.hitmarker_headshot {
+                Color::srgb(1.0, 0.25, 0.12)
+            } else {
+                Color::WHITE
+            };
+            *border = BorderColor::all(color);
+        } else {
+            node.display = Display::None;
+        }
+    }
+
+    if let Ok(mut node) = vignette_q.single_mut() {
+        node.display = if hit_state.damage_vignette_timer > 0.0 || !player.health.alive {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+
+    if let Ok((mut fill_node, mut fill_bg)) = hp_fill_q.single_mut() {
+        let pct = (player.health.hp as f32 / player.health.max_hp as f32).clamp(0.0, 1.0) * 100.0;
+        fill_node.width = Val::Percent(pct);
+        fill_bg.0 = if player.health.hp > 60 {
+            Color::srgb(0.0, 1.0, 0.62)
+        } else if player.health.hp > 30 {
+            Color::srgb(1.0, 0.68, 0.0)
+        } else {
+            Color::srgb(1.0, 0.22, 0.22)
+        };
+    }
+
+    let lock_hint = if !player.health.alive {
+        format!("ELIMINATED — Respawning in {:.1}s", player.health.respawn_timer.max(0.0))
+    } else if lock_state.locked {
+        "LMB Shoot • RMB Aim • R Reload • 1-4 Weapons • Esc Pause".to_string()
+    } else {
+        "Click Arena to Lock Aim • WASD Move • R Reload".to_string()
+    };
+
+    let ammo_line = if active_slot.is_reloading() {
+        format!("RELOADING... {:.1}s", active_slot.reloading_remaining)
+    } else {
+        format!("AMMO {} / {}", active_slot.mag_ammo, active_slot.reserve_ammo)
+    };
+
+    for (mut text, mut color, is_status, is_weapon, is_health, is_banner) in &mut text_q {
+        if is_status.is_some() {
+            text.0 = format!(
+                "CAMPUS SECTOR 01 | {:?} | {:?} | ({:.1}, {:.1}, {:.1})\n{}",
+                player.motion_state,
+                settings.quality,
+                tf.translation.x,
+                tf.translation.y,
+                tf.translation.z,
+                lock_hint
+            );
+        } else if is_weapon.is_some() {
+            text.0 = format!("{} • {}\n{}", spec.short_code, spec.name, ammo_line);
+            color.0 = if active_slot.is_reloading() {
+                Color::srgb(1.0, 0.68, 0.0)
+            } else if active_slot.mag_ammo == 0 {
+                Color::srgb(1.0, 0.28, 0.25)
+            } else {
+                Color::srgb(0.0, 1.0, 0.62)
+            };
+        } else if is_health.is_some() {
+            text.0 = format!(
+                "HP {}/{} | K {} | D {} | PTS {}",
+                player.health.hp,
+                player.health.max_hp,
+                player.health.eliminations,
+                player.health.deaths,
+                player.health.score
+            );
+        } else if is_banner.is_some() {
+            text.0 = hit_state.banner_text.clone();
+            color.0 = if hit_state.banner_is_kill {
+                Color::srgb(1.0, 0.42, 0.0)
+            } else {
+                Color::srgb(0.0, 1.0, 0.62)
+            };
+        }
+    }
+
+    if let Ok(mut node) = banner_parent_q.single_mut() {
+        node.display = if hit_state.banner_timer > 0.0 {
+            Display::Flex
+        } else {
+            Display::None
+        };
     }
 }

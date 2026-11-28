@@ -17,8 +17,9 @@ The repository is organized as a 4-crate Cargo workspace:
 
 ---
 
-## First Development Milestone (Completed)
+## Completed Milestones
 
+### Phase 1–3: Foundation, Website & 3D Arena (Completed)
 1. **Cargo Workspace**: Configured `sba-shared`, `sba-server`, `sba-web`, and `sba-game`.
 2. **PostgreSQL & SQLx Migrations**: Created `branches`, `semesters`, `students`, `game_sessions`, `admin_users`, `admin_sessions`, and `admin_audit_logs` with UUID primary keys, foreign keys, unique phone constraint, and seeded college branches + `S1`–`S8` semesters.
 3. **Student Check-In & Access**: Registration and returning-student access using Full Name, 10-digit Indian mobile number, Semester (`S1`–`S8`), and dynamic Branch dropdown. Session tokens are generated with OS randomness and stored strictly as SHA-256 hashes via `HttpOnly` cookies (never exposed in URLs).
@@ -26,10 +27,16 @@ The repository is organized as a 4-crate Cargo workspace:
 5. **Admin Management Dashboard**: Separate Argon2id-authenticated admin portal for overview metrics, student search/filtering/adding/blocking/activating, branch management, and semester toggling with audit logging.
 6. **Playable Bevy 3D Arena (`Campus Sector 01`)**:
    - Medium-sized 3D battlefield with perimeter walls, warehouse with doorway & interior crates, small town buildings, elevated hill terraces, trees, tactical cover walls, roads, weapon pickup pads, and player spawn pads.
-   - Articulated third-person character with Idle, Walk, Run, Sprint, Jump, Fall, and Aim/Shoot animations.
+   - Articulated third-person character with Idle, Walk, Run, Sprint, Jump, Fall, Reload, and Aim/Shoot animations.
    - Over-the-shoulder camera with pointer-lock orbit, ADS zoom, wall collision avoidance, adjustable sensitivity, and Low/Medium/High graphics presets.
-   - Desktop controls (`WASD`, Mouse, `Shift`, `Space`, `Right-Click`, `1-4`, `Esc`) and responsive Mobile Touch HUD (virtual joystick, drag-to-look zone, Jump/Sprint/Aim/Fire buttons).
+   - Desktop controls (`WASD`, Mouse, `Shift`, `Space`, `Right-Click`, `R`, `1-4`, `Esc`) and responsive Mobile Touch HUD (virtual joystick, drag-to-look zone, Jump/Sprint/Aim/Reload/Fire buttons).
 7. **Browser WebAssembly Build**: Compiles both `sba-web` (Leptos) and `sba-game` (Bevy WebGL2) to `wasm32-unknown-unknown` and serves them from `sba-server`.
+
+### Phase 4: Combat System (Completed)
+- **4 Weapons (`sba-shared::combat`)**: Assault Rifle (`AR-24`), Shotgun (`SG-12`, 8-pellet spread), Submachine Gun (`SMG-9`), and Sniper Rifle (`SR-50`) with damage, fire rate (RPM), reload time, magazine capacity, reserve ammo limit, range, pitch/yaw recoil, hip/ADS spread, and headshot multipliers.
+- **Hitscan Combat & Arena Occlusion**: Camera-crosshair raycasting occluded by solid arena structures (`raycast_arena`) with separated body and head hitboxes (`raycast_combatant_hitbox`), tracer beams, muzzle flash, and surface/target impact sparks.
+- **Recoil, Reload & Ammo Tracking**: Per-shot camera spring recoil recovery, dynamic crosshair spread expansion, `R`/button reload timers, auto-reload on empty magazine, and rotating 3D weapon pickup pads in the arena that restore full ammo.
+- **Hit Indicators & 100 HP Elimination Rules**: Body/headshot X-hitmarkers, headshot/elimination/pickup feed banners, red incoming-damage screen vignette, Web Audio API procedural shooting/reload/hit/elimination audio, 100 HP health bars, duplicate-elimination protection, and autonomous arena combat bots (`Scout-01` .. `Sniper-05`) with patrol, return fire, and 4s respawn.
 
 ---
 
@@ -95,7 +102,6 @@ cargo test --workspace
 
 ## Pending Phases (Roadmap)
 
-- **Phase 4 (Combat)**: 4 weapon stats & hitscan combat, recoil, reload/ammo state, hit indicators, 100 HP damage & elimination rules.
 - **Phase 5 (Multiplayer)**: Axum WebSocket `/ws/game/:room_id`, 20-player rooms, 20Hz authoritative server simulation, client-side prediction & interpolation.
 - **Phase 6 (Match System)**: `WAITING -> COUNTDOWN (30s) -> IN_PROGRESS -> FINISHED -> RESULTS`, Solo Battle Royale & Free For All modes, transactional match finalization.
 - **Phase 7 (Live Leaderboard & Redis)**: Redis-backed live match leaderboards, branch-wise & semester-wise rankings, match history.

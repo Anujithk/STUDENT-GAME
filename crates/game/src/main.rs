@@ -1,6 +1,8 @@
 mod arena;
+mod audio;
 mod camera;
 mod character;
+mod combat;
 mod hud;
 
 use arena::ArenaPlugin;
@@ -10,6 +12,7 @@ use bevy::{
 };
 use camera::CameraPlugin;
 use character::CharacterPlugin;
+use combat::CombatPlugin;
 use hud::HudPlugin;
 
 fn main() {
@@ -34,6 +37,12 @@ fn main() {
     App::new()
         .insert_resource(ClearColor(Color::srgb(0.04, 0.06, 0.10)))
         .add_plugins(DefaultPlugins.set(window_plugin))
-        .add_plugins((ArenaPlugin, CharacterPlugin, CameraPlugin, HudPlugin))
+        .add_plugins((
+            ArenaPlugin,
+            CharacterPlugin,
+            CameraPlugin,
+            CombatPlugin,
+            HudPlugin,
+        ))
         .run();
 }

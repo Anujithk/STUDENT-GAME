@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use sba_shared::{
-    ARENA_HALF_EXTENT, CharacterMotionState, PLAYER_AIM_SPEED, PLAYER_GRAVITY, PLAYER_HEIGHT,
-    PLAYER_JUMP_VELOCITY, PLAYER_RADIUS, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED,
-    player_spawn_points,
+    ARENA_HALF_EXTENT, CharacterMotionState, HealthState, PLAYER_AIM_SPEED, PLAYER_GRAVITY,
+    PLAYER_HEIGHT, PLAYER_JUMP_VELOCITY, PLAYER_RADIUS, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED,
+    WeaponId, WeaponLoadout, player_spawn_points,
 };
 
 use crate::arena::ArenaColliders;
@@ -16,13 +16,17 @@ pub struct Player {
     pub aiming: bool,
     pub anim_phase: f32,
     pub shoot_flash_timer: f32,
-    pub active_weapon: usize,
+    pub loadout: WeaponLoadout,
+    pub health: HealthState,
 }
 
 #[derive(Component)]
 pub struct CharacterPart {
     pub kind: LimbKind,
 }
+
+#[derive(Component)]
+pub struct HeldWeaponVisual;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LimbKind {
@@ -42,23 +46,15 @@ pub struct VirtualInput {
     pub sprint_active: bool,
     pub aim_active: bool,
     pub fire_pressed: bool,
+    pub fire_held: bool,
+    pub reload_pressed: bool,
 }
 
-#[derive(Resource)]
+#[derive(Resource, Default)]
 pub struct CursorLockState {
     pub locked: bool,
     pub paused: bool,
     pub show_mobile_hud: bool,
-}
-
-impl Default for CursorLockState {
-    fn default() -> Self {
-        Self {
-            locked: false,
-            paused: false,
-            show_mobile_hud: false,
-        }
-    }
 }
 
 pub struct CharacterPlugin;
@@ -112,7 +108,8 @@ fn spawn_player(
                 aiming: false,
                 anim_phase: 0.0,
                 shoot_flash_timer: 0.0,
-                active_weapon: 0,
+                loadout: WeaponLoadout::default(),
+                health: HealthState::default(),
             },
             Transform::from_xyz(spawn[0], 0.0, spawn[2]),
             Visibility::default(),
@@ -178,6 +175,7 @@ fn spawn_player(
                         Mesh3d(meshes.add(Cuboid::new(0.09, 0.12, 0.72))),
                         MeshMaterial3d(weapon_mat),
                         Transform::from_xyz(0.0, -0.22, -0.34),
+                        HeldWeaponVisual,
                     ));
                 });
 
@@ -217,30 +215,14 @@ fn player_movement_system(
         return;
     };
 
-    if lock_state.paused {
-        return;
-    }
-
-    // Weapon switching keys 1-4
-    if keys.just_pressed(KeyCode::Digit1) {
-        player.active_weapon = 0;
-    } else if keys.just_pressed(KeyCode::Digit2) {
-        player.active_weapon = 1;
-    } else if keys.just_pressed(KeyCode::Digit3) {
-        player.active_weapon = 2;
-    } else if keys.just_pressed(KeyCode::Digit4) {
-        player.active_weapon = 3;
-    }
-
     if player.shoot_flash_timer > 0.0 {
         player.shoot_flash_timer = (player.shoot_flash_timer - dt).max(0.0);
     }
-    if (lock_state.locked && mouse_buttons.just_pressed(MouseButton::Left)) || v_input.fire_pressed {
-        player.shoot_flash_timer = 0.14;
-        v_input.fire_pressed = false;
+
+    if lock_state.paused || !player.health.alive {
+        return;
     }
 
-    // Input direction in camera-local XZ plane
     let mut input = Vec2::ZERO;
     if keys.pressed(KeyCode::KeyW) {
         input.y += 1.0;
@@ -263,7 +245,9 @@ fn player_movement_system(
     }
 
     let aiming = mouse_buttons.pressed(MouseButton::Right) || v_input.aim_active;
-    let sprinting = (keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight) || v_input.sprint_active)
+    let sprinting = (keys.pressed(KeyCode::ShiftLeft)
+        || keys.pressed(KeyCode::ShiftRight)
+        || v_input.sprint_active)
         && !aiming
         && input.y > 0.1;
 
@@ -293,17 +277,13 @@ fn player_movement_system(
 
     player.velocity.y -= PLAYER_GRAVITY * dt;
 
-    // Resolve horizontal movement with AABB push-out and small step-up support
     let mut pos = transform.translation;
-    let next_x = pos.x + player.velocity.x * dt;
-    pos.x = next_x;
+    pos.x += player.velocity.x * dt;
     resolve_horizontal(&mut pos, &colliders.boxes);
 
-    let next_z = pos.z + player.velocity.z * dt;
-    pos.z = next_z;
+    pos.z += player.velocity.z * dt;
     resolve_horizontal(&mut pos, &colliders.boxes);
 
-    // Resolve vertical movement & ground detection
     pos.y += player.velocity.y * dt;
     let mut grounded = false;
     let mut support_y = 0.0f32;
@@ -319,15 +299,10 @@ fn player_movement_system(
             continue;
         }
 
-        // Landing on top surface
         if player.velocity.y <= 0.0 && pos.y <= max[1] && pos.y >= max[1] - 0.65 {
             support_y = support_y.max(max[1]);
             grounded = true;
-        } else if player.velocity.y > 0.0
-            && pos.y + PLAYER_HEIGHT > min[1]
-            && pos.y < min[1]
-        {
-            // Head bump against ceiling
+        } else if player.velocity.y > 0.0 && pos.y + PLAYER_HEIGHT > min[1] && pos.y < min[1] {
             pos.y = min[1] - PLAYER_HEIGHT;
             player.velocity.y = 0.0;
         }
@@ -345,11 +320,10 @@ fn player_movement_system(
     player.grounded = grounded;
     transform.translation = pos;
 
-    // Smoothly align character body with camera yaw when moving or aiming
     let horiz_speed = Vec2::new(player.velocity.x, player.velocity.z).length();
-    if horiz_speed > 0.2 || aiming {
+    if horiz_speed > 0.2 || aiming || player.shoot_flash_timer > 0.0 {
         let target_rot = Quat::from_rotation_y(player.yaw);
-        transform.rotation = transform.rotation.slerp(target_rot, (14.0 * dt).min(1.0));
+        transform.rotation = transform.rotation.slerp(target_rot, (16.0 * dt).min(1.0));
     }
 
     player.motion_state = if !grounded {
@@ -375,11 +349,9 @@ fn resolve_horizontal(pos: &mut Vec3, boxes: &[sba_shared::ArenaBoxCollider]) {
         let min = b.min();
         let max = b.max();
 
-        // Allow climbing low hill platforms smoothly if player feet are near the top
         if pos.y + step_tolerance >= max[1] && pos.y <= max[1] + 0.05 {
             continue;
         }
-
         if pos.y + PLAYER_HEIGHT <= min[1] || pos.y >= max[1] {
             continue;
         }
@@ -397,7 +369,6 @@ fn resolve_horizontal(pos: &mut Vec3, boxes: &[sba_shared::ArenaBoxCollider]) {
                 pos.x += (dx / dist) * push;
                 pos.z += (dz / dist) * push;
             } else {
-                // Center inside box: push out along nearest horizontal axis
                 let pen_left = (pos.x - min[0]).abs();
                 let pen_right = (max[0] - pos.x).abs();
                 let pen_back = (pos.z - min[2]).abs();
@@ -419,13 +390,21 @@ fn resolve_horizontal(pos: &mut Vec3, boxes: &[sba_shared::ArenaBoxCollider]) {
 
 fn animate_character_rig(
     time: Res<Time>,
-    mut player_q: Query<(&mut Player, &Children)>,
-    mut parts_q: Query<(&CharacterPart, &mut Transform)>,
+    mut player_q: Query<(&mut Player, &mut Transform, &Children)>,
+    mut parts_q: Query<(&CharacterPart, &mut Transform), (Without<Player>, Without<HeldWeaponVisual>)>,
+    mut weapon_vis_q: Query<&mut Transform, (With<HeldWeaponVisual>, Without<Player>, Without<CharacterPart>)>,
 ) {
     let dt = time.delta_secs();
-    let Ok((mut player, children)) = player_q.single_mut() else {
+    let Ok((mut player, mut root_tf, children)) = player_q.single_mut() else {
         return;
     };
+
+    if !player.health.alive {
+        root_tf.rotation = root_tf
+            .rotation
+            .slerp(Quat::from_rotation_x(1.42), (10.0 * dt).min(1.0));
+        return;
+    }
 
     let (freq, amp) = match player.motion_state {
         CharacterMotionState::Idle => (2.0, 0.04),
@@ -436,6 +415,7 @@ fn animate_character_rig(
     };
     player.anim_phase += dt * freq;
     let swing = player.anim_phase.sin() * amp;
+    let reloading = player.loadout.active().is_reloading();
 
     for child in children.iter() {
         let Ok((part, mut tf)) = parts_q.get_mut(child) else {
@@ -449,13 +429,15 @@ fn animate_character_rig(
                 tf.rotation = Quat::from_rotation_x(-swing);
             }
             LimbKind::LeftArm => {
-                tf.rotation = Quat::from_rotation_x(-swing * 0.7);
+                tf.rotation = Quat::from_rotation_x(if reloading { 0.45 } else { -swing * 0.7 });
             }
             LimbKind::RightArm => {
-                let aim_pitch = if player.aiming || player.shoot_flash_timer > 0.0 {
-                    1.25 + player.shoot_flash_timer * 1.4
+                let aim_pitch = if reloading {
+                    0.22 + (player.anim_phase * 2.0).sin() * 0.12
+                } else if player.aiming || player.shoot_flash_timer > 0.0 {
+                    1.32 + player.shoot_flash_timer * 1.4
                 } else {
-                    0.55 + swing * 0.35
+                    0.65 + swing * 0.35
                 };
                 tf.rotation = Quat::from_rotation_x(aim_pitch);
             }
@@ -468,5 +450,15 @@ fn animate_character_rig(
                 tf.translation.y = 1.60 + bob;
             }
         }
+    }
+
+    let weapon_scale = match player.loadout.active().weapon_id {
+        WeaponId::AssaultRifle => Vec3::new(1.0, 1.0, 1.0),
+        WeaponId::Shotgun => Vec3::new(1.25, 1.1, 1.05),
+        WeaponId::SubmachineGun => Vec3::new(0.95, 0.95, 0.72),
+        WeaponId::SniperRifle => Vec3::new(0.9, 1.0, 1.55),
+    };
+    for mut w_tf in &mut weapon_vis_q {
+        w_tf.scale = weapon_scale;
     }
 }

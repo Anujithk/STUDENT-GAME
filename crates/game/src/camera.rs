@@ -3,6 +3,7 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions},
 };
+use sba_shared::WeaponId;
 
 use crate::{
     arena::{ArenaColliders, GraphicsSettings},
@@ -15,11 +16,25 @@ pub struct ThirdPersonCamera {
     pub distance: f32,
 }
 
+#[derive(Resource, Default)]
+pub struct CameraRecoil {
+    pub pitch_offset: f32,
+    pub yaw_offset: f32,
+}
+
+impl CameraRecoil {
+    pub fn kick(&mut self, pitch: f32, yaw: f32) {
+        self.pitch_offset = (self.pitch_offset + pitch).min(0.28);
+        self.yaw_offset = (self.yaw_offset + yaw).clamp(-0.14, 0.14);
+    }
+}
+
 pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_camera)
+        app.init_resource::<CameraRecoil>()
+            .add_systems(Startup, spawn_camera)
             .add_systems(Update, (handle_cursor_and_pause, third_person_camera_system));
     }
 }
@@ -59,7 +74,11 @@ fn handle_cursor_and_pause(
         }
     }
 
-    if !lock_state.paused && !lock_state.show_mobile_hud && mouse_buttons.just_pressed(MouseButton::Left) && !lock_state.locked {
+    if !lock_state.paused
+        && !lock_state.show_mobile_hud
+        && mouse_buttons.just_pressed(MouseButton::Left)
+        && !lock_state.locked
+    {
         lock_state.locked = true;
         cursor.visible = false;
         cursor.grab_mode = CursorGrabMode::Locked;
@@ -72,6 +91,7 @@ fn third_person_camera_system(
     settings: Res<GraphicsSettings>,
     lock_state: Res<CursorLockState>,
     colliders: Res<ArenaColliders>,
+    mut recoil: ResMut<CameraRecoil>,
     mut v_input: ResMut<VirtualInput>,
     mut player_q: Query<(&mut Player, &Transform), Without<ThirdPersonCamera>>,
     mut cam_q: Query<(&mut ThirdPersonCamera, &mut Transform, &mut Projection)>,
@@ -83,6 +103,11 @@ fn third_person_camera_system(
     let Ok((mut cam, mut cam_tf, mut projection)) = cam_q.single_mut() else {
         return;
     };
+
+    // Spring-back camera recoil recovery
+    let decay = (-11.0 * dt).exp();
+    recoil.pitch_offset *= decay;
+    recoil.yaw_offset *= decay;
 
     if !lock_state.paused {
         let mut delta = Vec2::ZERO;
@@ -98,36 +123,46 @@ fn third_person_camera_system(
         cam.pitch = (cam.pitch - delta.y).clamp(-1.05, 0.55);
     }
 
-    // Smooth ADS zoom & over-the-shoulder offset
-    let target_dist = if player.aiming { 2.65 } else { 4.85 };
+    let is_sniper = player.loadout.active().weapon_id == WeaponId::SniperRifle;
+    let target_dist = if player.aiming {
+        if is_sniper { 2.05 } else { 2.65 }
+    } else {
+        4.85
+    };
     cam.distance = cam.distance + (target_dist - cam.distance) * (10.0 * dt).min(1.0);
 
     if let Projection::Perspective(ref mut persp) = *projection {
         let target_fov = if player.aiming {
-            46.0_f32.to_radians()
+            if is_sniper {
+                32.0_f32.to_radians()
+            } else {
+                46.0_f32.to_radians()
+            }
         } else {
             62.0_f32.to_radians()
         };
         persp.fov = persp.fov + (target_fov - persp.fov) * (10.0 * dt).min(1.0);
     }
 
-    let yaw_rot = Quat::from_rotation_y(player.yaw);
-    let pitch_rot = Quat::from_rotation_x(cam.pitch);
+    let effective_yaw = player.yaw + recoil.yaw_offset;
+    let effective_pitch = (cam.pitch + recoil.pitch_offset).clamp(-1.12, 0.65);
+
+    let yaw_rot = Quat::from_rotation_y(effective_yaw);
+    let pitch_rot = Quat::from_rotation_x(effective_pitch);
     let cam_rot = yaw_rot * pitch_rot;
 
-    let shoulder_offset = yaw_rot * Vec3::new(if player.aiming { 0.65 } else { 0.72 }, 1.62, 0.0);
+    let shoulder_offset = yaw_rot * Vec3::new(if player.aiming { 0.62 } else { 0.72 }, 1.62, 0.0);
     let pivot = player_tf.translation + shoulder_offset;
     let ideal_dir = cam_rot * Vec3::Z;
 
-    // Camera collision detection against arena AABBs
     let safe_dist = compute_safe_camera_distance(pivot, ideal_dir, cam.distance, &colliders.boxes);
     let desired_pos = pivot + ideal_dir * safe_dist;
 
     cam_tf.translation = cam_tf.translation.lerp(
         Vec3::new(desired_pos.x, desired_pos.y.max(0.45), desired_pos.z),
-        (18.0 * dt).min(1.0),
+        (22.0 * dt).min(1.0),
     );
-    let look_target = pivot + (yaw_rot * Vec3::new(0.0, 0.05, -12.0));
+    let look_target = pivot + (cam_rot * Vec3::new(0.0, 0.0, -30.0));
     cam_tf.look_at(look_target, Vec3::Y);
 }
 

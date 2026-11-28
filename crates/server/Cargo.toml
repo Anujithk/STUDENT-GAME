@@ -6,8 +6,9 @@ license.workspace = true
 
 [dependencies]
 sba-shared = { path = "../shared" }
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
+futures-util = "0.3"
 time = "0.3"
 tokio = { version = "1", features = ["full"] }
 tower = "0.5"
@@ -29,3 +30,4 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 [dev-dependencies]
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
+tokio-tungstenite = "0.29"
