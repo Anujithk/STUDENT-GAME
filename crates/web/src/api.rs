@@ -2,9 +2,10 @@ use gloo_net::http::Request;
 use sba_shared::{
     AdminCreateStudentRequest, AdminDashboardOverview, AdminLoginRequest, AdminSessionResponse,
     AdminStudentRecord, AdminUpdateStudentRequest, ApiErrorResponse, AuthSessionResponse,
-    BranchOption, CreateBranchRequest, HealthResponse, LeaderboardEntry, RegisterStudentRequest,
-    RegistrationOptionsResponse, SemesterOption, StudentAccessRequest, StudentProfile,
-    UpdateBranchRequest, UpdateProfileRequest, UpdateSemesterRequest,
+    BranchOption, CreateBranchRequest, CreateRoomRequest, HealthResponse, JoinRoomCodeRequest,
+    LeaderboardEntry, RegisterStudentRequest, RegistrationOptionsResponse, RoomDetailResponse,
+    RoomSummary, SemesterOption, StudentAccessRequest, StudentProfile, UpdateBranchRequest,
+    UpdateProfileRequest, UpdateSemesterRequest,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
@@ -178,4 +179,51 @@ pub async fn admin_update_semester(
     req: UpdateSemesterRequest,
 ) -> Result<SemesterOption, String> {
     patch_json(&format!("/api/admin/semesters/{id}"), &req).await
+}
+
+pub async fn list_rooms() -> Result<Vec<RoomSummary>, String> {
+    get_json("/api/rooms").await
+}
+
+pub async fn get_room(id: Uuid) -> Result<RoomDetailResponse, String> {
+    get_json(&format!("/api/rooms/{id}")).await
+}
+
+pub async fn create_room(req: CreateRoomRequest) -> Result<RoomSummary, String> {
+    post_json("/api/rooms", &req).await
+}
+
+pub async fn join_room(id: Uuid) -> Result<RoomDetailResponse, String> {
+    let resp = Request::post(&format!("/api/rooms/{id}/join"))
+        .credentials(RequestCredentials::Include)
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {e}"))?;
+    parse_response(resp).await
+}
+
+pub async fn join_room_by_code(room_code: String) -> Result<RoomDetailResponse, String> {
+    post_json("/api/rooms/join-code", &JoinRoomCodeRequest { room_code }).await
+}
+
+pub async fn leave_room(id: Uuid) -> Result<(), String> {
+    let resp = Request::post(&format!("/api/rooms/{id}/leave"))
+        .credentials(RequestCredentials::Include)
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {e}"))?;
+    if resp.ok() {
+        Ok(())
+    } else {
+        Err("Failed to leave room".to_string())
+    }
+}
+
+pub async fn start_room(id: Uuid) -> Result<RoomSummary, String> {
+    let resp = Request::post(&format!("/api/rooms/{id}/start"))
+        .credentials(RequestCredentials::Include)
+        .send()
+        .await
+        .map_err(|e| format!("Network error: {e}"))?;
+    parse_response(resp).await
 }

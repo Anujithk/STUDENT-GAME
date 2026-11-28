@@ -2,13 +2,14 @@ use bevy::{
     picking::events::{PointerPress, PointerRelease},
     prelude::*,
 };
-use sba_shared::{GraphicsQuality, WeaponId};
+use sba_shared::{GraphicsQuality, MatchState, WeaponId};
 
 use crate::{
     arena::GraphicsSettings,
     camera::CameraRecoil,
     character::{CursorLockState, Player, VirtualInput},
     combat::HitIndicatorState,
+    net::NetSession,
 };
 
 #[derive(Component)]
@@ -729,6 +730,7 @@ fn update_hud_text(
     lock_state: Res<CursorLockState>,
     recoil: Res<CameraRecoil>,
     hit_state: Res<HitIndicatorState>,
+    net: Res<NetSession>,
     mut text_q: Query<
         (&mut Text, &mut TextColor, Option<&StatusHudText>, Option<&WeaponHudText>, Option<&HealthHudText>, Option<&CombatBannerText>),
     >,
@@ -808,8 +810,25 @@ fn update_hud_text(
 
     for (mut text, mut color, is_status, is_weapon, is_health, is_banner) in &mut text_q {
         if is_status.is_some() {
+            let net_line = if net.is_multiplayer() {
+                let phase = match net.room_status {
+                    Some(MatchState::Waiting) => format!("WAITING ({}/{} PLAYERS)", net.player_count, net.max_players),
+                    Some(MatchState::Countdown) => format!("STARTING IN {}s ({}/{})", net.countdown_secs.unwrap_or(0), net.player_count, net.max_players),
+                    Some(MatchState::InProgress) => {
+                        let t = net.match_timer_secs.unwrap_or(0);
+                        format!("LIVE {:02}:{:02} | {}/{} PLAYERS", t / 60, t % 60, net.player_count, net.max_players)
+                    }
+                    Some(MatchState::Finished | MatchState::Results) => "MATCH FINISHED".to_string(),
+                    None => if net.connected { "CONNECTED".to_string() } else { "CONNECTING WS...".to_string() },
+                };
+                let err_suffix = net.last_error.as_ref().map(|e| format!(" | ERR: {e}")).unwrap_or_default();
+                format!("ROOM {} • {}{}\n", net.room_code, phase, err_suffix)
+            } else {
+                String::new()
+            };
             text.0 = format!(
-                "CAMPUS SECTOR 01 | {:?} | {:?} | ({:.1}, {:.1}, {:.1})\n{}",
+                "{}CAMPUS SECTOR 01 | {:?} | {:?} | ({:.1}, {:.1}, {:.1})\n{}",
+                net_line,
                 player.motion_state,
                 settings.quality,
                 tf.translation.x,

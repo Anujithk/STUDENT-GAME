@@ -100,10 +100,21 @@ cargo test --workspace
 
 ---
 
-## Pending Phases (Roadmap)
+### Phase 5: Multiplayer WebSocket Server & Real-Time Sync (Completed)
+- **Shared Protocol & Deterministic Physics (`sba-shared::protocol`, `sba-shared::arena::step_player_movement`)**: Serde-typed `ClientWsMessage` / `ServerWsMessage` enums, `MAX_ROOM_PLAYERS = 20`, `SERVER_TICK_RATE_HZ = 20`, and shared AABB movement physics used by both server simulation and client prediction.
+- **Rooms API & Migration (`202611280002_multiplayer_rooms.sql`, `routes/rooms.rs`)**: `game_rooms` & `suspicious_events` PostgreSQL tables, room creation (`2–20` players, `3/5/10/15/20` min durations), room-code joining (`SBAxxxx`), capacity enforcement, host start, and leave/reconnection support.
+- **20 Hz Authoritative WebSocket Server (`multiplayer.rs`, `routes/ws.rs`)**: `/ws/game/:room_id` authenticating via `sba_session` cookie, running a 20 ticks/sec simulation task (`Waiting -> Countdown -> InProgress -> Finished`), validating movement, fire rate, ammo, camera origin, wall occlusion, 100 HP damage, assists, and anti-cheat rate limits.
+- **Leptos Lobby & Bevy Networking (`pages/lobby.rs`, `crates/game/src/net.rs`)**: Live room browser, code join, room creation, and Bevy `MultiplayerPlugin` driving 20 Hz input transmission, local reconciliation, remote player interpolation/animation, remote tracers, and live match HUD.
 
-- **Phase 5 (Multiplayer)**: Axum WebSocket `/ws/game/:room_id`, 20-player rooms, 20Hz authoritative server simulation, client-side prediction & interpolation.
-- **Phase 6 (Match System)**: `WAITING -> COUNTDOWN (30s) -> IN_PROGRESS -> FINISHED -> RESULTS`, Solo Battle Royale & Free For All modes, transactional match finalization.
-- **Phase 7 (Live Leaderboard & Redis)**: Redis-backed live match leaderboards, branch-wise & semester-wise rankings, match history.
-- **Phase 8 (Tournaments & Anti-Cheat)**: Tournament brackets/teams, CSV import/export, reports, suspicious event monitoring.
-- **Phase 9 (Production)**: Docker, Docker Compose, Nginx, Cloudflare HTTPS/WSS, and 20-client load testing.
+## Phase Documentation
+
+Detailed per-phase documentation is available in [`docs/phases/`](./docs/phases/README.md):
+- [Phase 1: Workspace & Registration](./docs/phases/phase-1-workspace-and-registration.md) *(Completed)*
+- [Phase 2: Website, Lobby & Admin](./docs/phases/phase-2-website-lobby-and-admin.md) *(Completed)*
+- [Phase 3: Bevy 3D Arena](./docs/phases/phase-3-bevy-3d-arena.md) *(Completed)*
+- [Phase 4: Combat System](./docs/phases/phase-4-combat-system.md) *(Completed)*
+- [Phase 5: Multiplayer Server & Sync](./docs/phases/phase-5-multiplayer-server-and-sync.md) *(Completed)*
+- [Phase 6: Match System & Scoring](./docs/phases/phase-6-match-timer-and-scoring.md) *(Pending)*
+- [Phase 7: Live Leaderboard & Stats](./docs/phases/phase-7-live-leaderboard-and-stats.md) *(Pending)*
+- [Phase 8: Tournaments & Anti-Cheat](./docs/phases/phase-8-tournaments-and-anticheat.md) *(Pending)*
+- [Phase 9: Production Deployment](./docs/phases/phase-9-production-deployment.md) *(Pending)*

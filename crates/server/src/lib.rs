@@ -1,9 +1,10 @@
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod multiplayer;
 pub mod routes;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{
     Router,
@@ -16,12 +17,24 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::{auth::hash_password, config::AppConfig};
+use crate::{auth::hash_password, config::AppConfig, multiplayer::RoomManager};
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     pub config: AppConfig,
+    pub rooms: Arc<RoomManager>,
+}
+
+impl AppState {
+    pub fn new(pool: PgPool, config: AppConfig) -> Self {
+        let rooms = RoomManager::new(pool.clone());
+        Self {
+            pool,
+            config,
+            rooms,
+        }
+    }
 }
 
 pub async fn run_migrations(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
@@ -82,6 +95,8 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(routes::students::student_routes())
         .merge(routes::admin::admin_routes())
+        .merge(routes::rooms::room_routes())
+        .merge(routes::ws::ws_routes())
         .fallback_service(spa_service)
         .layer(cors)
         .layer(TraceLayer::new_for_http())

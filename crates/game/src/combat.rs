@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use sba_shared::{
-    ARENA_HALF_EXTENT, FireRejectReason, HealthState, HitZone, PLAYER_HEIGHT, WeaponId,
-    deterministic_spread_pair, player_spawn_points, raycast_arena, raycast_combatant_hitbox,
-    weapon_spawn_points,
+    ARENA_HALF_EXTENT, ClientWsMessage, FireRejectReason, HealthState, HitZone, MatchState,
+    PLAYER_HEIGHT, WeaponId, deterministic_spread_pair, player_spawn_points, raycast_arena,
+    raycast_combatant_hitbox, weapon_spawn_points,
 };
 
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
     audio::{SoundEffect, play_sound},
     camera::{CameraRecoil, ThirdPersonCamera},
     character::{CursorLockState, Player, VirtualInput},
+    net::{NetSession, send_ws_message},
 };
 
 #[derive(Component)]
@@ -51,13 +52,13 @@ pub struct ImpactSparkFx {
 }
 
 #[derive(Resource)]
-struct CombatMaterials {
-    tracer_mesh: Handle<Mesh>,
-    spark_mesh: Handle<Mesh>,
-    player_tracer: Handle<StandardMaterial>,
-    bot_tracer: Handle<StandardMaterial>,
-    wall_spark: Handle<StandardMaterial>,
-    target_spark: Handle<StandardMaterial>,
+pub struct CombatMaterials {
+    pub tracer_mesh: Handle<Mesh>,
+    pub spark_mesh: Handle<Mesh>,
+    pub player_tracer: Handle<StandardMaterial>,
+    pub bot_tracer: Handle<StandardMaterial>,
+    pub wall_spark: Handle<StandardMaterial>,
+    pub target_spark: Handle<StandardMaterial>,
 }
 
 #[derive(Resource, Default)]
@@ -130,10 +131,14 @@ fn init_combat_materials(
 }
 
 fn spawn_combat_bots(
+    net: Res<NetSession>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    if net.is_multiplayer() {
+        return;
+    }
     let spawns = player_spawn_points();
     let bot_specs: [(&str, usize); 5] = [
         ("Scout-01", 1),
@@ -296,6 +301,7 @@ fn handle_player_combat(
     colliders: Res<ArenaColliders>,
     lock_state: Res<CursorLockState>,
     fx_mats: Res<CombatMaterials>,
+    net: Res<NetSession>,
     mut commands: Commands,
     mut v_input: ResMut<VirtualInput>,
     mut recoil: ResMut<CameraRecoil>,
@@ -321,18 +327,20 @@ fn handle_player_combat(
     };
 
     if !player.health.alive {
-        player.health.respawn_timer -= dt;
-        if player.health.respawn_timer <= 0.0 {
-            player.health.respawn();
-            let spawn = player_spawn_points()[0];
-            player_tf.translation = Vec3::new(spawn[0], 0.0, spawn[2]);
-            player.velocity = Vec3::ZERO;
-            for slot in &mut player.loadout.slots {
-                slot.refill_full();
+        if !net.is_multiplayer() {
+            player.health.respawn_timer -= dt;
+            if player.health.respawn_timer <= 0.0 {
+                player.health.respawn();
+                let spawn = player_spawn_points()[0];
+                player_tf.translation = Vec3::new(spawn[0], 0.0, spawn[2]);
+                player.velocity = Vec3::ZERO;
+                for slot in &mut player.loadout.slots {
+                    slot.refill_full();
+                }
+                hit_state.banner_text = "RESPAWNED (100 HP)".to_string();
+                hit_state.banner_timer = 1.6;
+                hit_state.banner_is_kill = false;
             }
-            hit_state.banner_text = "RESPAWNED (100 HP)".to_string();
-            hit_state.banner_timer = 1.6;
-            hit_state.banner_is_kill = false;
         }
         return;
     }
@@ -364,7 +372,16 @@ fn handle_player_combat(
         v_input.reload_pressed = false;
         if player.loadout.active_mut().start_reload() {
             play_sound(SoundEffect::Reload);
+            if net.is_multiplayer() {
+                send_ws_message(&ClientWsMessage::PlayerReload);
+            }
         }
+    }
+
+    // In multiplayer mode, block firing once match ends or before match starts
+    if net.is_multiplayer() && net.room_status != Some(MatchState::InProgress) {
+        v_input.fire_pressed = false;
+        return;
     }
 
     let active_spec = player.loadout.active().spec();
@@ -405,6 +422,27 @@ fn handle_player_combat(
 
             let yaw_rot = Quat::from_rotation_y(player.yaw);
             let muzzle_pos = player_tf.translation + yaw_rot * Vec3::new(0.36, 1.32, -0.78);
+
+            if net.is_multiplayer() {
+                // Client plays immediate tracer preview; authoritative hit & damage happen on the server.
+                send_ws_message(&ClientWsMessage::PlayerShoot {
+                    seq: net.input_seq,
+                    origin: ray_origin.to_array(),
+                    dir: cam_forward.to_array(),
+                    weapon_slot: player.loadout.active_index as u8,
+                    aiming: player.aiming,
+                });
+                let wall_dist = raycast_arena(
+                    ray_origin.to_array(),
+                    cam_forward.to_array(),
+                    spec.range_meters,
+                    &colliders.boxes,
+                )
+                .unwrap_or(spec.range_meters);
+                let preview_end = ray_origin + cam_forward * wall_dist;
+                spawn_tracer(&mut commands, &fx_mats, muzzle_pos, preview_end, true);
+                return;
+            }
 
             let base_spread = if player.aiming {
                 spec.spread_ads
@@ -582,13 +620,14 @@ fn update_combat_bots(
     colliders: Res<ArenaColliders>,
     lock_state: Res<CursorLockState>,
     fx_mats: Res<CombatMaterials>,
+    net: Res<NetSession>,
     mut commands: Commands,
     mut hit_state: ResMut<HitIndicatorState>,
     mut player_q: Query<(&mut Player, &Transform), Without<CombatBot>>,
     mut bot_q: Query<(Entity, &mut CombatBot, &mut Transform, &mut Visibility)>,
     mut hp_fill_q: Query<(&BotHealthFill, &mut Transform), (Without<CombatBot>, Without<Player>)>,
 ) {
-    if lock_state.paused {
+    if lock_state.paused || net.is_multiplayer() {
         return;
     }
 
@@ -711,7 +750,7 @@ fn update_combat_bots(
     }
 }
 
-fn spawn_tracer(
+pub fn spawn_tracer(
     commands: &mut Commands,
     fx_mats: &CombatMaterials,
     start: Vec3,
@@ -743,7 +782,7 @@ fn spawn_tracer(
     ));
 }
 
-fn spawn_impact_spark(
+pub fn spawn_impact_spark(
     commands: &mut Commands,
     fx_mats: &CombatMaterials,
     pos: Vec3,

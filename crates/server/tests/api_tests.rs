@@ -32,10 +32,7 @@ async fn setup_test_app() -> Option<(axum::Router, sqlx::PgPool, AppConfig)> {
     config.admin_password = "TestAdmin#Password2026".to_string();
     bootstrap_admin(&pool, &config).await.ok()?;
 
-    let router = build_router(AppState {
-        pool: pool.clone(),
-        config: config.clone(),
-    });
+    let router = build_router(AppState::new(pool.clone(), config.clone()));
     Some((router, pool, config))
 }
 

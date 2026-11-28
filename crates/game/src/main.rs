@@ -4,6 +4,7 @@ mod camera;
 mod character;
 mod combat;
 mod hud;
+mod net;
 
 use arena::ArenaPlugin;
 use bevy::{
@@ -14,6 +15,7 @@ use camera::CameraPlugin;
 use character::CharacterPlugin;
 use combat::CombatPlugin;
 use hud::HudPlugin;
+use net::MultiplayerPlugin;
 
 fn main() {
     #[cfg(target_arch = "wasm32")]
@@ -42,6 +44,7 @@ fn main() {
             CharacterPlugin,
             CameraPlugin,
             CombatPlugin,
+            MultiplayerPlugin,
             HudPlugin,
         ))
         .run();

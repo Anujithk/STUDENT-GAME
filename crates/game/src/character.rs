@@ -1,11 +1,14 @@
 use bevy::prelude::*;
 use sba_shared::{
-    ARENA_HALF_EXTENT, CharacterMotionState, HealthState, PLAYER_AIM_SPEED, PLAYER_GRAVITY,
-    PLAYER_HEIGHT, PLAYER_JUMP_VELOCITY, PLAYER_RADIUS, PLAYER_SPRINT_SPEED, PLAYER_WALK_SPEED,
-    WeaponId, WeaponLoadout, player_spawn_points,
+    CharacterMotionState, HealthState, MovementStepInput, MovementStepState, WeaponId,
+    WeaponLoadout, player_spawn_points, step_player_movement,
 };
 
-use crate::arena::ArenaColliders;
+use crate::{
+    arena::ArenaColliders,
+    camera::ThirdPersonCamera,
+    net::{NetSession, send_input_if_due},
+};
 
 #[derive(Component)]
 pub struct Player {
@@ -207,8 +210,10 @@ fn player_movement_system(
     mouse_buttons: Res<ButtonInput<MouseButton>>,
     colliders: Res<ArenaColliders>,
     lock_state: Res<CursorLockState>,
+    mut net: ResMut<NetSession>,
     mut v_input: ResMut<VirtualInput>,
     mut query: Query<(&mut Player, &mut Transform)>,
+    cam_q: Query<&ThirdPersonCamera>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let Ok((mut player, mut transform)) = query.single_mut() else {
@@ -245,80 +250,38 @@ fn player_movement_system(
     }
 
     let aiming = mouse_buttons.pressed(MouseButton::Right) || v_input.aim_active;
-    let sprinting = (keys.pressed(KeyCode::ShiftLeft)
+    let sprinting = keys.pressed(KeyCode::ShiftLeft)
         || keys.pressed(KeyCode::ShiftRight)
-        || v_input.sprint_active)
-        && !aiming
-        && input.y > 0.1;
+        || v_input.sprint_active;
+    let want_jump = keys.just_pressed(KeyCode::Space) || v_input.jump_pressed;
+    v_input.jump_pressed = false;
 
     player.aiming = aiming;
 
-    let move_speed = if aiming {
-        PLAYER_AIM_SPEED
-    } else if sprinting {
-        PLAYER_SPRINT_SPEED
-    } else {
-        PLAYER_WALK_SPEED
+    let mut step_state = MovementStepState {
+        pos: transform.translation.to_array(),
+        vel: player.velocity.to_array(),
+        grounded: player.grounded,
+        motion_state: player.motion_state,
     };
+    step_player_movement(
+        &mut step_state,
+        MovementStepInput {
+            move_x: input.x,
+            move_y: input.y,
+            yaw: player.yaw,
+            sprint: sprinting,
+            aim: aiming,
+            jump: want_jump,
+        },
+        dt,
+        &colliders.boxes,
+    );
 
-    let forward = Vec3::new(-player.yaw.sin(), 0.0, -player.yaw.cos());
-    let right = Vec3::new(player.yaw.cos(), 0.0, -player.yaw.sin());
-    let wish_dir = forward * input.y + right * input.x;
-
-    player.velocity.x = wish_dir.x * move_speed;
-    player.velocity.z = wish_dir.z * move_speed;
-
-    let want_jump = keys.just_pressed(KeyCode::Space) || v_input.jump_pressed;
-    v_input.jump_pressed = false;
-    if want_jump && player.grounded {
-        player.velocity.y = PLAYER_JUMP_VELOCITY;
-        player.grounded = false;
-    }
-
-    player.velocity.y -= PLAYER_GRAVITY * dt;
-
-    let mut pos = transform.translation;
-    pos.x += player.velocity.x * dt;
-    resolve_horizontal(&mut pos, &colliders.boxes);
-
-    pos.z += player.velocity.z * dt;
-    resolve_horizontal(&mut pos, &colliders.boxes);
-
-    pos.y += player.velocity.y * dt;
-    let mut grounded = false;
-    let mut support_y = 0.0f32;
-
-    for b in &colliders.boxes {
-        let min = b.min();
-        let max = b.max();
-        let overlap_xz = pos.x + PLAYER_RADIUS > min[0]
-            && pos.x - PLAYER_RADIUS < max[0]
-            && pos.z + PLAYER_RADIUS > min[2]
-            && pos.z - PLAYER_RADIUS < max[2];
-        if !overlap_xz {
-            continue;
-        }
-
-        if player.velocity.y <= 0.0 && pos.y <= max[1] && pos.y >= max[1] - 0.65 {
-            support_y = support_y.max(max[1]);
-            grounded = true;
-        } else if player.velocity.y > 0.0 && pos.y + PLAYER_HEIGHT > min[1] && pos.y < min[1] {
-            pos.y = min[1] - PLAYER_HEIGHT;
-            player.velocity.y = 0.0;
-        }
-    }
-
-    if pos.y <= support_y {
-        pos.y = support_y;
-        player.velocity.y = 0.0;
-        grounded = true;
-    }
-
-    pos.x = pos.x.clamp(-ARENA_HALF_EXTENT + 0.6, ARENA_HALF_EXTENT - 0.6);
-    pos.z = pos.z.clamp(-ARENA_HALF_EXTENT + 0.6, ARENA_HALF_EXTENT - 0.6);
-
-    player.grounded = grounded;
-    transform.translation = pos;
+    transform.translation = Vec3::from_array(step_state.pos);
+    player.velocity = Vec3::from_array(step_state.vel);
+    player.grounded = step_state.grounded;
+    player.motion_state = step_state.motion_state;
 
     let horiz_speed = Vec2::new(player.velocity.x, player.velocity.z).length();
     if horiz_speed > 0.2 || aiming || player.shoot_flash_timer > 0.0 {
@@ -326,66 +289,19 @@ fn player_movement_system(
         transform.rotation = transform.rotation.slerp(target_rot, (16.0 * dt).min(1.0));
     }
 
-    player.motion_state = if !grounded {
-        if player.velocity.y > 0.4 {
-            CharacterMotionState::Jump
-        } else {
-            CharacterMotionState::Fall
-        }
-    } else if horiz_speed < 0.2 {
-        CharacterMotionState::Idle
-    } else if sprinting {
-        CharacterMotionState::Sprint
-    } else if horiz_speed > 4.5 {
-        CharacterMotionState::Run
-    } else {
-        CharacterMotionState::Walk
-    };
-}
-
-fn resolve_horizontal(pos: &mut Vec3, boxes: &[sba_shared::ArenaBoxCollider]) {
-    let step_tolerance = 0.55;
-    for b in boxes {
-        let min = b.min();
-        let max = b.max();
-
-        if pos.y + step_tolerance >= max[1] && pos.y <= max[1] + 0.05 {
-            continue;
-        }
-        if pos.y + PLAYER_HEIGHT <= min[1] || pos.y >= max[1] {
-            continue;
-        }
-
-        let closest_x = pos.x.clamp(min[0], max[0]);
-        let closest_z = pos.z.clamp(min[2], max[2]);
-        let dx = pos.x - closest_x;
-        let dz = pos.z - closest_z;
-        let dist_sq = dx * dx + dz * dz;
-
-        if dist_sq < PLAYER_RADIUS * PLAYER_RADIUS {
-            let dist = dist_sq.sqrt();
-            if dist > 0.0001 {
-                let push = PLAYER_RADIUS - dist;
-                pos.x += (dx / dist) * push;
-                pos.z += (dz / dist) * push;
-            } else {
-                let pen_left = (pos.x - min[0]).abs();
-                let pen_right = (max[0] - pos.x).abs();
-                let pen_back = (pos.z - min[2]).abs();
-                let pen_front = (max[2] - pos.z).abs();
-                let m = pen_left.min(pen_right).min(pen_back).min(pen_front);
-                if m == pen_left {
-                    pos.x = min[0] - PLAYER_RADIUS;
-                } else if m == pen_right {
-                    pos.x = max[0] + PLAYER_RADIUS;
-                } else if m == pen_back {
-                    pos.z = min[2] - PLAYER_RADIUS;
-                } else {
-                    pos.z = max[2] + PLAYER_RADIUS;
-                }
-            }
-        }
-    }
+    let pitch = cam_q.single().map(|c| c.pitch).unwrap_or(0.0);
+    send_input_if_due(
+        dt,
+        &mut net,
+        input.x,
+        input.y,
+        player.yaw,
+        pitch,
+        sprinting,
+        aiming,
+        want_jump,
+        player.loadout.active_index as u8,
+    );
 }
 
 fn animate_character_rig(

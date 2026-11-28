@@ -69,10 +69,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     run_migrations(&pool).await?;
     bootstrap_admin(&pool, &config).await?;
 
-    let app = build_router(AppState {
-        pool,
-        config: config.clone(),
-    });
+    let state = AppState::new(pool, config.clone());
+    if let Err(err) = state.rooms.load_existing_rooms().await {
+        tracing::warn!(error = ?err, "Failed to reload existing waiting rooms from DB");
+    }
+
+    let app = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(&config.server_addr).await?;
     tracing::info!("Listening on http://{}", config.server_addr);

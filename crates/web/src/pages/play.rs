@@ -7,10 +7,16 @@ pub fn PlayPage(current_student: RwSignal<Option<StudentProfile>>) -> impl IntoV
     let quality = RwSignal::new("medium".to_string());
     let sensitivity = RwSignal::new("1.0".to_string());
     let show_controls = RwSignal::new(false);
+    let room_param = RwSignal::new(Option::<String>::None);
 
     Effect::new(move |_| {
         // Persist user graphics/sensitivity selection for the Bevy 3D WASM client
         if let Some(window) = web_sys::window() {
+            if let Ok(search) = window.location().search() {
+                if let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) {
+                    room_param.set(params.get("room"));
+                }
+            }
             if let Ok(Some(storage)) = window.local_storage() {
                 if let Ok(Some(saved_q)) = storage.get_item("sba_graphics_quality") {
                     quality.set(saved_q);
@@ -49,12 +55,15 @@ pub fn PlayPage(current_student: RwSignal<Option<StudentProfile>>) -> impl IntoV
                         <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-[#00FF9D]"></span>
                         <div>
                             <div class="text-sm font-black tracking-wide text-white">
-                                "CAMPUS SECTOR 01 — 3D ARENA"
+                                {move || match room_param.get() {
+                                    Some(rid) => format!("MULTIPLAYER ARENA — ROOM {}", &rid[..rid.len().min(8)]),
+                                    None => "CAMPUS SECTOR 01 — SOLO PRACTICE ARENA".to_string(),
+                                }}
                             </div>
                             <div class="text-[11px] text-slate-400">
                                 {move || match current_student.get() {
                                     Some(s) => format!("Deployed as {} ({} • {})", s.full_name, s.branch_code, s.semester),
-                                    None => "Guest Preview Mode — Register to save match stats".to_string(),
+                                    None => "Guest Preview Mode — Register to join multiplayer rooms".to_string(),
                                 }}
                             </div>
                         </div>
