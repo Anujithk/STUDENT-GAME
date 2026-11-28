@@ -1,0 +1,103 @@
+# Student Battle Arena
+
+A 100% Rust-based 3D multiplayer gaming platform built for college students to compete in real-time browser-based 3D arena matches across semesters and engineering branches.
+
+---
+
+## Architecture (Cargo Workspace)
+
+The repository is organized as a 4-crate Cargo workspace:
+
+| Crate | Package | Role |
+|---|---|---|
+| `crates/shared` | `sba-shared` | Shared validation rules (full name, 10-digit Indian mobile, S1–S8), DTOs, and deterministic arena collider/spawn geometry |
+| `crates/server` | `sba-server` | Axum REST API server, PostgreSQL + SQLx migrations, SHA-256 hashed temporary session cookies, Argon2id admin authentication, static/SPA serving |
+| `crates/web` | `sba-web` | Leptos CSR WebAssembly frontend styled with Tailwind CSS (`Trunk` build) |
+| `crates/game` | `sba-game` | Bevy 0.20 3D third-person arena client compiling to WebAssembly (`webgl2`) and native desktop |
+
+---
+
+## First Development Milestone (Completed)
+
+1. **Cargo Workspace**: Configured `sba-shared`, `sba-server`, `sba-web`, and `sba-game`.
+2. **PostgreSQL & SQLx Migrations**: Created `branches`, `semesters`, `students`, `game_sessions`, `admin_users`, `admin_sessions`, and `admin_audit_logs` with UUID primary keys, foreign keys, unique phone constraint, and seeded college branches + `S1`–`S8` semesters.
+3. **Student Check-In & Access**: Registration and returning-student access using Full Name, 10-digit Indian mobile number, Semester (`S1`–`S8`), and dynamic Branch dropdown. Session tokens are generated with OS randomness and stored strictly as SHA-256 hashes via `HttpOnly` cookies (never exposed in URLs).
+4. **Student Profile & Lobby**: Personal statistics dashboard, profile editing, logout/session revocation, and gaming lobby view.
+5. **Admin Management Dashboard**: Separate Argon2id-authenticated admin portal for overview metrics, student search/filtering/adding/blocking/activating, branch management, and semester toggling with audit logging.
+6. **Playable Bevy 3D Arena (`Campus Sector 01`)**:
+   - Medium-sized 3D battlefield with perimeter walls, warehouse with doorway & interior crates, small town buildings, elevated hill terraces, trees, tactical cover walls, roads, weapon pickup pads, and player spawn pads.
+   - Articulated third-person character with Idle, Walk, Run, Sprint, Jump, Fall, and Aim/Shoot animations.
+   - Over-the-shoulder camera with pointer-lock orbit, ADS zoom, wall collision avoidance, adjustable sensitivity, and Low/Medium/High graphics presets.
+   - Desktop controls (`WASD`, Mouse, `Shift`, `Space`, `Right-Click`, `1-4`, `Esc`) and responsive Mobile Touch HUD (virtual joystick, drag-to-look zone, Jump/Sprint/Aim/Fire buttons).
+7. **Browser WebAssembly Build**: Compiles both `sba-web` (Leptos) and `sba-game` (Bevy WebGL2) to `wasm32-unknown-unknown` and serves them from `sba-server`.
+
+---
+
+## Prerequisites
+
+- Rust (`stable` toolchain + `wasm32-unknown-unknown` target)
+- `trunk` (`v0.22.2+`)
+- `wasm-bindgen-cli` (`v0.2.130`, matching `wasm-bindgen` crate version)
+- `tailwindcss` standalone CLI (v4+)
+- PostgreSQL 16+ (tested with PostgreSQL 18)
+
+---
+
+## Quick Start
+
+### 1. Configure Environment
+
+Copy `.env.example` to `.env` and adjust credentials if needed:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Default dev settings:
+- `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/student_battle_arena`
+- `SERVER_ADDR=0.0.0.0:8080`
+- `ADMIN_USERNAME=admin`
+- `ADMIN_PASSWORD=Admin@Arena2026!`
+
+### 2. Build Browser WebAssembly Bundles
+
+```powershell
+.\scripts\build-wasm.ps1
+# Or optimized release bundle:
+.\scripts\build-wasm.ps1 -Release
+```
+
+This compiles `sba-game` to `wasm32-unknown-unknown`, generates `crates/web/public/game/sba_game.{js,wasm}` via `wasm-bindgen`, and builds the Leptos + Tailwind frontend into `crates/web/dist/`.
+
+### 3. Run the Server
+
+Start the project-local PostgreSQL 18 dev database (or point `.env` to your own PostgreSQL instance), then start the server (migrations and initial admin bootstrap run automatically):
+
+```powershell
+.\scripts\start-dev-db.ps1
+cargo run --package sba-server
+```
+
+Open the configured server URL (default `http://127.0.0.1:8085` in `.env`, or `http://127.0.0.1:8080` if `SERVER_ADDR` is unset) in your desktop or mobile browser.
+
+### 4. Run Tests
+
+```powershell
+# Unit & shared validation tests (no DB required)
+cargo test --package sba-shared
+cargo test --package sba-server --lib
+
+# Full API + PostgreSQL integration tests (requires DATABASE_URL)
+cargo test --workspace
+```
+
+---
+
+## Pending Phases (Roadmap)
+
+- **Phase 4 (Combat)**: 4 weapon stats & hitscan combat, recoil, reload/ammo state, hit indicators, 100 HP damage & elimination rules.
+- **Phase 5 (Multiplayer)**: Axum WebSocket `/ws/game/:room_id`, 20-player rooms, 20Hz authoritative server simulation, client-side prediction & interpolation.
+- **Phase 6 (Match System)**: `WAITING -> COUNTDOWN (30s) -> IN_PROGRESS -> FINISHED -> RESULTS`, Solo Battle Royale & Free For All modes, transactional match finalization.
+- **Phase 7 (Live Leaderboard & Redis)**: Redis-backed live match leaderboards, branch-wise & semester-wise rankings, match history.
+- **Phase 8 (Tournaments & Anti-Cheat)**: Tournament brackets/teams, CSV import/export, reports, suspicious event monitoring.
+- **Phase 9 (Production)**: Docker, Docker Compose, Nginx, Cloudflare HTTPS/WSS, and 20-client load testing.

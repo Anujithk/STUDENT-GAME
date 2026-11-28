@@ -1,0 +1,27 @@
+[package]
+name = "sba-game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sba-shared = { path = "../shared" }
+bevy = { version = "0.20.1", default-features = false, features = [
+    "3d_api",
+    "3d_bevy_render",
+    "default_app",
+    "default_platform",
+    "ui_api",
+    "bevy_ui_render",
+    "bevy_gltf",
+    "bevy_pbr",
+    "tonemapping_luts",
+    "ktx2",
+    "zstd_rust",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["webgl2"] }
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Navigator", "Storage"] }
+console_error_panic_hook = "0.1"
