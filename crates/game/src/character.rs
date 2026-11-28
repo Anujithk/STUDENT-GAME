@@ -306,7 +306,7 @@ fn player_movement_system(
 
 fn animate_character_rig(
     time: Res<Time>,
-    mut player_q: Query<(&mut Player, &mut Transform, &Children)>,
+    mut player_q: Query<(&mut Player, &mut Transform, &Children), (Without<CharacterPart>, Without<HeldWeaponVisual>)>,
     mut parts_q: Query<(&CharacterPart, &mut Transform), (Without<Player>, Without<HeldWeaponVisual>)>,
     mut weapon_vis_q: Query<&mut Transform, (With<HeldWeaponVisual>, Without<Player>, Without<CharacterPart>)>,
 ) {

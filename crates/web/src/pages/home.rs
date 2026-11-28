@@ -49,9 +49,9 @@ pub fn HomePage(current_student: RwSignal<Option<StudentProfile>>) -> impl IntoV
                         <div class="flex flex-wrap items-center gap-4 pt-2">
                             {move || if current_student.get().is_some() {
                                 view! {
-                                    <A href="/play" attr:class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-7 py-3.5 text-sm font-black uppercase tracking-wider text-slate-950 shadow-xl shadow-[#00D4FF]/25 hover:brightness-110 transition">
+                                    <a href="/play" rel="external" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-7 py-3.5 text-sm font-black uppercase tracking-wider text-slate-950 shadow-xl shadow-[#00D4FF]/25 hover:brightness-110 transition">
                                         "Launch 3D Arena"
-                                    </A>
+                                    </a>
                                 }.into_any()
                             } else {
                                 view! {
@@ -63,9 +63,9 @@ pub fn HomePage(current_student: RwSignal<Option<StudentProfile>>) -> impl IntoV
                             <A href="/lobby" attr:class="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-6 py-3.5 text-sm font-bold uppercase tracking-wider text-white hover:border-[#00D4FF]/50 hover:bg-white/10 transition">
                                 "Explore Lobby"
                             </A>
-                            <A href="/play" attr:class="inline-flex items-center gap-2 rounded-xl border border-[#FF6B00]/40 bg-[#FF6B00]/10 px-5 py-3.5 text-sm font-bold uppercase tracking-wider text-[#FF6B00] hover:bg-[#FF6B00]/20 transition">
+                            <a href="/play" rel="external" class="inline-flex items-center gap-2 rounded-xl border border-[#FF6B00]/40 bg-[#FF6B00]/10 px-5 py-3.5 text-sm font-bold uppercase tracking-wider text-[#FF6B00] hover:bg-[#FF6B00]/20 transition">
                                 "3D Arena Demo"
-                            </A>
+                            </a>
                         </div>
 
                         <div class="grid grid-cols-3 gap-4 pt-4 sm:max-w-lg">

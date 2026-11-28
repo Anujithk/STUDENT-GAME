@@ -59,6 +59,15 @@ Copy `.env.example` to `.env` and adjust credentials if needed:
 ```powershell
 Copy-Item .env.example .env
 ```
+Default env:
+`DATABASE_URL=postgres://postgres@127.0.0.1:55432/student_battle_arena`
+`SERVER_ADDR=0.0.0.0:8085`
+`SESSION_TTL_HOURS=24`
+`ADMIN_SESSION_TTL_HOURS=8`
+`ADMIN_USERNAME=admin`
+`ADMIN_PASSWORD=Admin@Arena2026!`
+`STATIC_DIR=crates/web/dist`
+`COOKIE_SECURE=false`
 
 Default dev settings:
 - `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/student_battle_arena`

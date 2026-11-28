@@ -63,6 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = PgPoolOptions::new()
         .max_connections(20)
+        .acquire_timeout(Duration::from_secs(3))
         .connect(&config.database_url)
         .await?;
 

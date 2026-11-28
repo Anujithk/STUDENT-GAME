@@ -6292,6 +6292,7 @@ dependencies = [
  "chrono",
  "console_error_panic_hook",
  "gloo-net 0.8.0",
+ "js-sys",
  "leptos",
  "leptos_router",
  "sba-shared",

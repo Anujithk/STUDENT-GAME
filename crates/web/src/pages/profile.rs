@@ -104,9 +104,9 @@ pub fn ProfilePage(current_student: RwSignal<Option<StudentProfile>>) -> impl In
                                     </div>
 
                                     <div class="flex items-center gap-3">
-                                        <A href="/play" attr:class="rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950">
+                                        <a href="/play" rel="external" class="rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950">
                                             "Play Arena"
-                                        </A>
+                                        </a>
                                         <button
                                             type="button"
                                             class="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500/20"

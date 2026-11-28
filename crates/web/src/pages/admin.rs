@@ -67,9 +67,18 @@ pub fn AdminPage() -> impl IntoView {
 
     Effect::new(move |_| {
         leptos::task::spawn_local(async move {
-            if let Ok(sess) = admin_me().await {
-                admin_session.set(Some(sess));
-                refresh_all();
+            match admin_me().await {
+                Ok(sess) => {
+                    admin_session.set(Some(sess));
+                    refresh_all();
+                }
+                Err(err) => {
+                    if !err.contains("Administrator authentication required")
+                        && !err.contains("session is invalid")
+                    {
+                        login_error.set(Some(err));
+                    }
+                }
             }
             checking.set(false);
         });

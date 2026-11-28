@@ -29,7 +29,7 @@ pub fn Navbar(
 
                 <nav class="hidden items-center gap-1 lg:flex">
                     <NavLink href="/" label="Home" />
-                    <NavLink href="/play" label="Play Game" />
+                    <a href="/play" rel="external" class="rounded-lg px-3.5 py-2 text-sm font-semibold text-slate-300 hover:bg-white/5 hover:text-[#00D4FF] transition-colors">"Play Game"</a>
                     <NavLink href="/lobby" label="Game Rooms" />
                     <NavLink href="/leaderboard" label="Leaderboard" />
                     <NavLink href="/tournaments" label="Tournaments" />
@@ -81,7 +81,7 @@ pub fn Navbar(
                 <div class="border-t border-white/10 bg-[#0B101B] px-4 py-4 lg:hidden">
                     <div class="flex flex-col gap-2">
                         <MobileLink href="/" label="Home" menu_open=menu_open />
-                        <MobileLink href="/play" label="Play Game (3D Arena)" menu_open=menu_open />
+                        <a href="/play" rel="external" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10 hover:text-[#00D4FF]">"Play Game (3D Arena)"</a>
                         <MobileLink href="/lobby" label="Game Rooms" menu_open=menu_open />
                         <MobileLink href="/leaderboard" label="Leaderboard" menu_open=menu_open />
                         <MobileLink href="/tournaments" label="Tournaments" menu_open=menu_open />

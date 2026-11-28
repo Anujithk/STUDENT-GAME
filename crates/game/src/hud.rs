@@ -734,9 +734,9 @@ fn update_hud_text(
     mut text_q: Query<
         (&mut Text, &mut TextColor, Option<&StatusHudText>, Option<&WeaponHudText>, Option<&HealthHudText>, Option<&CombatBannerText>),
     >,
-    mut hp_fill_q: Query<(&mut Node, &mut BackgroundColor), (With<HealthBarFill>, Without<DamageVignette>, Without<HitmarkerBox>, Without<CrosshairTick>)>,
-    mut vignette_q: Query<&mut Node, (With<DamageVignette>, Without<HealthBarFill>, Without<HitmarkerBox>, Without<CrosshairTick>)>,
-    mut hitmarker_q: Query<(&mut Node, &mut BorderColor), (With<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>, Without<CrosshairTick>)>,
+    mut hp_fill_q: Query<(&mut Node, &mut BackgroundColor), (With<HealthBarFill>, Without<DamageVignette>, Without<HitmarkerBox>, Without<CrosshairTick>, Without<CombatBannerBox>)>,
+    mut vignette_q: Query<&mut Node, (With<DamageVignette>, Without<HealthBarFill>, Without<HitmarkerBox>, Without<CrosshairTick>, Without<CombatBannerBox>)>,
+    mut hitmarker_q: Query<(&mut Node, &mut BorderColor), (With<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>, Without<CrosshairTick>, Without<CombatBannerBox>)>,
     mut tick_q: Query<(&CrosshairTick, &mut Node), (Without<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>, Without<CombatBannerBox>)>,
     mut banner_parent_q: Query<&mut Node, (With<CombatBannerBox>, Without<CrosshairTick>, Without<HitmarkerBox>, Without<DamageVignette>, Without<HealthBarFill>)>,
 ) {

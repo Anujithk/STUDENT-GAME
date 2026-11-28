@@ -127,6 +127,7 @@ pub fn LobbyPage(current_student: RwSignal<Option<StudentProfile>>) -> impl Into
                         </button>
                         <a
                             href="/play"
+                            rel="external"
                             class="rounded-xl border border-[#00FF9D]/40 bg-[#00FF9D]/10 px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-[#00FF9D] hover:bg-[#00FF9D]/20 transition"
                         >
                             "Solo Bot Practice"
@@ -323,6 +324,7 @@ pub fn LobbyPage(current_student: RwSignal<Option<StudentProfile>>) -> impl Into
                                                             }}
                                                             <a
                                                                 href=play_url
+                                                                rel="external"
                                                                 class="rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-[#00D4FF]/20"
                                                             >
                                                                 "Deploy Into 3D Match →"
@@ -438,6 +440,7 @@ pub fn LobbyPage(current_student: RwSignal<Option<StudentProfile>>) -> impl Into
                                                                     </button>
                                                                     <a
                                                                         href=format!("/play?room={rid}")
+                                                                        rel="external"
                                                                         class="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold uppercase text-white hover:border-[#00FF9D]/50"
                                                                     >
                                                                         "Enter 3D"
@@ -464,7 +467,7 @@ pub fn LobbyPage(current_student: RwSignal<Option<StudentProfile>>) -> impl Into
                                 <A href="/register" attr:class="rounded-xl bg-gradient-to-r from-[#00D4FF] to-[#00FF9D] px-6 py-3 text-xs font-black uppercase tracking-wider text-slate-950">
                                     "Student Check-In"
                                 </A>
-                                <a href="/play" class="rounded-xl border border-white/15 bg-white/5 px-6 py-3 text-xs font-bold uppercase tracking-wider text-white">
+                                <a href="/play" rel="external" class="rounded-xl border border-white/15 bg-white/5 px-6 py-3 text-xs font-bold uppercase tracking-wider text-white">
                                     "Solo Bot Practice"
                                 </a>
                             </div>

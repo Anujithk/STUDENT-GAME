@@ -570,9 +570,9 @@ fn handle_player_combat(
 fn update_weapon_pickups(
     time: Res<Time>,
     mut hit_state: ResMut<HitIndicatorState>,
-    mut player_q: Query<(&mut Player, &Transform)>,
-    mut pad_q: Query<(Entity, &mut WeaponPickupPad, &Transform)>,
-    mut vis_q: Query<(&WeaponPickupVisual, &mut Transform, &mut Visibility), Without<WeaponPickupPad>>,
+    mut player_q: Query<(&mut Player, &Transform), (Without<WeaponPickupVisual>, Without<WeaponPickupPad>)>,
+    mut pad_q: Query<(Entity, &mut WeaponPickupPad, &Transform), (Without<Player>, Without<WeaponPickupVisual>)>,
+    mut vis_q: Query<(&WeaponPickupVisual, &mut Transform, &mut Visibility), (Without<WeaponPickupPad>, Without<Player>)>,
 ) {
     let dt = time.delta_secs().min(0.05);
     let Ok((mut player, player_tf)) = player_q.single_mut() else {
@@ -826,5 +826,38 @@ fn update_combat_vfx(
         } else {
             tf.scale = Vec3::splat((fx.ttl / 0.18).clamp(0.1, 1.0));
         }
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use bevy::input::mouse::AccumulatedMouseMotion;
+    use bevy::pbr::StandardMaterial;
+
+    #[test]
+    fn all_game_plugins_initialize_and_tick_without_ecs_conflicts() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_resource::<GlobalAmbientLight>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<Touches>()
+            .add_plugins((
+                crate::arena::ArenaPlugin,
+                crate::character::CharacterPlugin,
+                crate::camera::CameraPlugin,
+                crate::combat::CombatPlugin,
+                crate::net::MultiplayerPlugin,
+                crate::hud::HudPlugin,
+            ));
+
+        // Running two update ticks executes Startup and Update schedules cleanly,
+        // catching any Bevy B0001 query access conflict or missing resource panic.
+        app.update();
+        app.update();
     }
 }
